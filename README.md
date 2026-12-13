@@ -19,7 +19,7 @@ commit of this repository:
 
 ```ruby
 conf.gem core: 'picoruby-picotest'
-conf.gem github: 'bash0C7/picoruby-picotest-parallel', checksum_hash: '<commit of bash0C7/picoruby-picotest-parallel>'
+conf.gem github: 'minishibakobo/picoruby-picotest-parallel', checksum_hash: '<commit of minishibakobo/picoruby-picotest-parallel>'
 ```
 
 On CRuby, put the `mrblib` directories of picoruby-picotest and of this gem on the load path.
