@@ -18,11 +18,18 @@ module Picotest
           parallel_finish(job)
         end
       end
-      summarize
+      parallel_errors(summarize)
     ensure
       @test_classes.each do |klass|
         Object.send(:remove_const, klass.to_s) if Object.const_defined?(klass.to_s)
       end
+    end
+
+    def parallel_errors(count)
+      judged = @result.any? { |_, result| 0 < result["success_count"] + result["skipped_count"].to_i }
+      return count if 0 < count || judged
+      puts "No test judged anything"
+      1
     end
 
     def parallel_queue(entries, scripts)
@@ -54,7 +61,7 @@ module Picotest
 
     def parallel_script(klass, entry)
       test = klass.new
-      tmpfile = "#{@tmpdir}/#{klass.to_s}.rb"
+      tmpfile = "#{@tmpdir}/#{klass}.rb"
       File.open(tmpfile, "w") do |f|
         f.puts "$LOAD_PATH.clear; $LOAD_PATH << '#{@load_path}'" if @load_path
         f.puts <<~KERNEL
@@ -90,7 +97,8 @@ module Picotest
         f.puts "print 'From #{entry}:'"
         test.list_tests.each do |t|
           f.puts "puts"
-          f.puts "print '  #{klass.to_s}##{t} '"
+          f.puts "print '  #{klass}##{t} '"
+          f.puts "my_test.current_test = '#{t}'"
           f.puts "begin"
           f.puts "  my_test.setup"
           f.puts "  my_test.#{t}"
@@ -99,12 +107,7 @@ module Picotest
           f.puts "rescue => e"
           f.puts "  my_test.report_exception({method: '#{t}', raise_message: e.message})"
           f.puts "ensure"
-          f.puts "  begin"
-          f.puts "    my_test.teardown"
-          f.puts "  rescue => e"
-          f.puts "    my_test.report_exception({method: '#{t}', raise_message: \"teardown \#{e.class}: \#{e.message}\"})"
-          f.puts "  end"
-          f.puts "  my_test.clear_doubles"
+          f.puts "  my_test.finish_test"
           f.puts "end"
         end
         f.puts "puts"

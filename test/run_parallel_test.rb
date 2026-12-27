@@ -32,16 +32,16 @@ module RunParallelScenarios
       "    assert_true(File.exist?(#{path.inspect}))\n  end\nend\n"
   end
 
-  def run_parallel(jobs)
+  def run_parallel(jobs, env = "")
     script = "#{@dir}/run.rb"
     File.open(script, "w") do |f|
       f.puts "require 'picotest'"
-      f.puts "require 'picotest-parallel'"
+      f.puts "load #{"#{ENV["PICO_TEST_DIR"]}/../mrblib/picotest-parallel.rb".inspect}"
       f.puts "tests = #{@tests.inspect}"
       f.puts "entries = Dir.entries(tests).select { |name| name.end_with?('_test.rb') }.sort.map { |name| tests + '/' + name }"
       f.puts "exit Picotest::Runner.new(tests, tmpdir: #{"#{@dir}/tmp".inspect}, entries: entries).run_parallel(jobs: #{jobs})"
     end
-    output = shell("#{runner_command} #{script} 2>&1")
+    output = shell("env #{env} #{runner_command} #{script} 2>&1")
     [output, $?]
   end
 
@@ -119,6 +119,55 @@ module RunParallelScenarios
     assert_true(output.index("FirstTest#test_runs") < output.index("SecondTest#test_runs"))
   end
 
+  def test_a_run_that_judged_nothing_is_an_error
+    write_test("a", "class HollowTest < Picotest::Test\n  def test_runs\n  end\nend\n")
+    output, status = run_parallel(1)
+
+    assert_not_equal(0, status)
+    assert_true(output.include?("No test judged anything"))
+  end
+
+  def test_a_run_without_test_files_is_an_error
+    output, status = run_parallel(1)
+
+    assert_not_equal(0, status)
+    assert_true(output.include?("No test judged anything"))
+  end
+
+  def test_a_run_whose_tests_are_all_skipped_is_not_an_error
+    write_test("a", "class SkippedTest < Picotest::Test\n  def test_runs\n    skip 'later'\n  end\nend\n")
+    output, status = run_parallel(1)
+
+    assert_equal(0, status)
+    assert_true(output.include?("skip: 1"))
+  end
+
+  def test_a_failure_is_reported_with_the_name_of_its_test
+    write_test("a", "class NamedTest < Picotest::Test\n  def test_breaks\n    assert_equal(1, 2)\n  end\nend\n")
+    output, status = run_parallel(1)
+
+    assert_not_equal(0, status)
+    assert_true(output.split("Summary").last.include?("test_breaks"))
+  end
+
+  def test_a_teardown_that_raises_is_reported_and_the_next_test_still_runs
+    write_test("a", "class TornTest < Picotest::Test\n  def teardown\n    raise 'torn' if @current_test == 'test_a'\n  end\n" \
+                    "  def test_a\n    assert_true(true)\n  end\n  def test_b\n    assert_true(true)\n  end\nend\n")
+    output, status = run_parallel(1)
+
+    assert_not_equal(0, status)
+    assert_true(output.include?("teardown RuntimeError: torn"))
+    assert_true(output.include?("success: 2, failure: 0, exception: 1"))
+  end
+
+  def test_output_that_is_not_utf_8_does_not_lose_the_result
+    write_test("a", "class BytesTest < Picotest::Test\n  def test_runs\n    print [255, 254].pack('C*')\n    assert_true(true)\n  end\nend\n")
+    output, status = run_parallel(1, "LC_ALL=C")
+
+    assert_equal(0, status)
+    assert_true(output.include?("Total: success: 1, failure: 0"))
+  end
+
   def test_jobs_must_be_a_positive_integer
     write_test("a", passing("Never"))
     output, status = run_parallel(0)
@@ -140,7 +189,6 @@ class CrubyRunParallelTest < Picotest::Test
   include RunParallelScenarios
 
   def runner_command
-    root = ENV["PICOTEST_PARALLEL_ROOT"]
-    "#{ENV["CRUBY"]} -I #{root}/vendor/picoruby/mrbgems/picoruby-picotest/mrblib -I #{root}/mrblib"
+    "ruby"
   end
 end

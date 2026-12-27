@@ -6,11 +6,11 @@ in parallel.
 
 Picotest runs every test class in a VM process of its own. `Picotest::Runner#run_parallel` keeps up
 to `jobs` of those processes running at the same time, and starts the next class as soon as one
-finishes. It prints the same summary as `Picotest::Runner#run` and returns the same error count.
+finishes. It prints the same summary as `Picotest::Runner#run`, and returns the error count.
 
 It runs where `Picotest::Runner` runs: on the PicoRuby host VM (`PICORB_PLATFORM_POSIX`) and on
 CRuby. It uses `IO.popen` and `IO.select`. It adds methods to `Picotest::Runner` and uses the
-runner's internals, and it is tested with PicoRuby at the commit pinned in `Rakefile`.
+runner's internals, and it is tested with PicoRuby at the version in `pico.yml`.
 
 ## Installation
 
@@ -56,22 +56,21 @@ As with `run`, the standard error of each class goes to `<tmpdir>/<class name>_e
   the same file still run.
 - A class whose result JSON does not parse is reported as a crash of that class.
 - `Running: <command>` and the output of a class are printed together when the class finishes.
+- A run in which no test judged or skipped anything is an error: it prints `No test judged anything` and
+  returns 1.
 - Class results in the summary keep the order the classes were found in.
 
 ## Development
 
-```
-rake test
-```
+The repository is a project of [`pico`](https://github.com/minishibakobo/picoruby-selfhost), which needs PicoRuby 4.1.0.
+The versions are in `pico.yml` and `pico.lock`. `run_parallel` is also tested on the CRuby in `.ruby-version`, the
+`ruby` on `PATH`.
 
-`rake test` fetches PicoRuby at the commit pinned in `Rakefile` into `vendor/picoruby`, builds a
-host VM with this gem (`build_config/test.rb`), and runs `test/` with picoruby-picotest. The tests
-run `run_parallel` on that host VM and on CRuby.
-
-- To use a PicoRuby checkout you already have at that commit instead of cloning it:
-  `PICORUBY_SOURCE=/path/to/picoruby rake test`
-- On macOS with Homebrew, the build links OpenSSL: set
-  `LIBRARY_PATH="$(brew --prefix openssl@3)/lib"`
+```console
+picorake test   # or rake test
+bundle install
+picorake lint
+```
 
 ## License
 
